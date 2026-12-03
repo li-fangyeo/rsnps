@@ -19,7 +19,6 @@ library(survival)
 library(ggplot2)
 library(survminer)
 library(dplyr)
-library(lme4)
 library(mgcv)
 
 ```
