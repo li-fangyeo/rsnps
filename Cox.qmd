@@ -50,9 +50,9 @@ endpoint_cox_model <- function(disease) {
 #Cox model
 surv_object <- Surv(time = disease_ep$AGE, event = disease_ep$STATUS)
 
-fit.coxph_all <- coxph(surv_object ~ allele + SEX + PC1 + PC2 + PC3 + PC4 + PC5 + PC6 + PC7 + PC8 + PC9 + PC10, data = disease_ep)
+fit.coxph_all <- coxph(surv_object ~ allele + strata(SEX) + PC1 + PC2 + PC3 + PC4 + PC5 + PC6 + PC7 + PC8 + PC9 + PC10, data = disease_ep)
 
-fit.coxph_2 <- coxph(surv_object ~ allele2 + SEX + PC1 + PC2 + PC3 + PC4 + PC5 + PC6 + PC7 + PC8 + PC9 + PC10, data = disease_ep)
+fit.coxph_2 <- coxph(surv_object ~ allele2 + strata(SEX) + PC1 + PC2 + PC3 + PC4 + PC5 + PC6 + PC7 + PC8 + PC9 + PC10, data = disease_ep)
 #return a list containing df and cox
 return(list(df = disease_ep,
             cox = fit.coxph_all,
