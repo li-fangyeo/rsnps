@@ -20,6 +20,7 @@ library(ggplot2)
 library(survminer)
 library(dplyr)
 library(mgcv)
+library(sandwich)
 
 ```
 
@@ -30,7 +31,6 @@ labs <- df_creatinine %>%
   dplyr::group_by(FINNGENID) %>%
   dplyr::arrange(EVENT_AGE, .by_group = TRUE) %>%
   dplyr::left_join(df_pheno, by="FINNGENID") %>%
-  dplyr::select(-c(PC1:PC10)) %>%
   dplyr::filter(MEASUREMENT_VALUE_HARMONIZED < 2000)
 
 ```
@@ -44,9 +44,8 @@ labs$log_val <- log(labs$MEASUREMENT_VALUE_HARMONIZED)
 Linear regression models
 
 ```{r}
-lin <- lm(log_val ~ allele + SEX + EVENT_AGE, data = labs)
-summary(lin)
-confint(lin)
+lin <- lm(log_val ~ allele + SEX + EVENT_AGE + PC1 + PC2 + PC3 + PC4 + PC5 + PC6 + PC7 + PC8 + PC9 + PC10, data = labs)
+parameters::model_parameters(lin, vcov = sandwich::vcovHC(lin, type = "HC3"), ci = 0.95, digits = 3)
 
 #plot
 ggplot(labs_first, aes(x = EVENT_AGE, y = MEASUREMENT_VALUE_HARMONIZED, color = allele)) + 
@@ -61,25 +60,57 @@ Blood pressure models
 labs <- df_bp_first %>%
   dplyr::group_by(FINNGENID) %>%
   dplyr::arrange(EVENT_AGE, .by_group = TRUE) %>%
-  dplyr::left_join(df_pheno, by="FINNGENID") %>%
-  dplyr::select(-c(PC1:PC10))
+  dplyr::left_join(df_pheno, by="FINNGENID")
 
 hist(labs$SYSTOLIC_BP)
 hist(labs$SYSTOLIC_BP[labs$SYSTOLIC_BP > 6])
 plot(SYSTOLIC_BP ~ allele, data=labs)
+
+# USE THIS PIECE TO ADJUST FOR ANTIHTN
+# use df_medpurch which is ALL antiHTN drug purchase per person
+med_status <- labs %>%
+  select(FINNGENID, EVENT_AGE) %>%
+  distinct() %>%
+  left_join(
+    df_medpurch %>%
+      select(FINNGENID, MEDICATION_AGE),
+    by = "FINNGENID",
+    relationship = "many-to-many"
+  ) %>%
+  group_by(FINNGENID, EVENT_AGE) %>%
+  summarise(
+    HTN_drug = as.integer(
+      any(
+        MEDICATION_AGE <= EVENT_AGE &
+          MEDICATION_AGE > EVENT_AGE - 0.33,
+        na.rm = TRUE
+      )
+    ),
+    .groups = "drop"
+  )
+
+BP <- labs %>%
+  left_join(
+    med_status %>%
+      select(FINNGENID, HTN_drug),
+    by = "FINNGENID"
+  ) %>%
+  mutate(
+    HTN_drug = factor(HTN_drug, levels = c(0, 1))
+  )
 ```
 
 ```{r}
 #linear model
-lin <- lm(SYSTOLIC_BP ~allele2 + SEX + EVENT_AGE, data = labs)
-summary(lin)
+lin <- lm(SYSTOLIC_BP ~allele + SEX + EVENT_AGE + PC1 + PC2 + PC3 + PC4 + PC5 + PC6 + PC7 + PC8 + PC9 + PC10, data = BP)
+parameters::model_parameters(lin, vcov = sandwich::vcovHC(lin, type = "HC3"), ci = 0.95, digits = 3)
+lin <- lm(SYSTOLIC_BP ~allele2 + SEX + EVENT_AGE + PC1 + PC2 + PC3 + PC4 + PC5 + PC6 + PC7 + PC8 + PC9 + PC10, data = BP)
+parameters::model_parameters(lin, vcov = sandwich::vcovHC(lin, type = "HC3"), ci = 0.95, digits = 3)
 
-lin <- lm(DIASTOLIC_BP ~allele + SEX + EVENT_AGE, data = labs)
-
-lin <- lm(DIASTOLIC_BP ~allele2 + SEX + EVENT_AGE, data = labs)
-summary(lin)
-coef(lin)
-confint(lin)
+lin <- lm(DIASTOLIC_BP ~allele + SEX + EVENT_AGE + PC1 + PC2 + PC3 + PC4 + PC5 + PC6 + PC7 + PC8 + PC9 + PC10 , data = BP)
+parameters::model_parameters(lin, vcov = sandwich::vcovHC(lin, type = "HC3"), ci = 0.95, digits = 3)
+lin <- lm(DIASTOLIC_BP ~allele2 + SEX + EVENT_AGE + PC1 + PC2 + PC3 + PC4 + PC5 + PC6 + PC7 + PC8 + PC9 + PC10, data = BP)
+parameters::model_parameters(lin, vcov = sandwich::vcovHC(lin, type = "HC3"), ci = 0.95, digits = 3)
 
 
 ggplot(result, aes(x = EVENT_AGE, y = SYSTOLIC_BP, color = allele)) + 
@@ -96,7 +127,6 @@ labs <- df_probnp %>%
   dplyr::group_by(FINNGENID) %>%
   dplyr::arrange(EVENT_AGE, .by_group = TRUE) %>%
   dplyr::left_join(df_pheno, by="FINNGENID") %>%
-  dplyr::select(-c(PC1:PC10)) %>%
   dplyr::filter(MEASUREMENT_VALUE_HARMONIZED > 0.0001) %>%
   dplyr::filter(MEASUREMENT_VALUE_HARMONIZED <250000)
 
@@ -113,10 +143,8 @@ plot(log_val ~ allele, data=labs_first)
 ```
 
 ```{r}
-lin <- lm(log_val ~allele2 + SEX + EVENT_AGE, data = labs)
-summary(lin)
-confint(lin)
-exp(coef(lin))
+lin <- lm(log_val ~allele2 + SEX + EVENT_AGE + PC1 + PC2 + PC3 + PC4 + PC5 + PC6 + PC7 + PC8 + PC9 + PC10, data = labs)
+parameters::model_parameters(lin, vcov = sandwich::vcovHC(lin, type = "HC3"), ci = 0.95, digits = 3)
 
 #plot
 ggplot(labs_first, aes(x = EVENT_AGE, y = log_val, color = allele)) + 
@@ -131,7 +159,6 @@ labs <- df_uacr %>%
   dplyr::group_by(FINNGENID) %>%
   dplyr::arrange(EVENT_AGE, .by_group = TRUE) %>%
   dplyr::left_join(df_pheno, by="FINNGENID") %>%
-  dplyr::select(-c(PC1:PC10)) %>%
   dplyr::filter(MEASUREMENT_VALUE_HARMONIZED < 6000) %>%
   dplyr::mutate(MEASUREMENT_VALUE_HARMONIZED = if_else(MEASUREMENT_VALUE_HARMONIZED == 0, 0.0001, MEASUREMENT_VALUE_HARMONIZED))
 
@@ -141,17 +168,15 @@ labs$log_val <- log(labs$MEASUREMENT_VALUE_HARMONIZED)
 ```
 
 ```{r}
-lin <- lm(log_val ~allele2 + SEX + EVENT_AGE, data = labs)
-summary(lin)
-confint(lin)
+lin <- lm(log_val ~allele2 + SEX + EVENT_AGE + PC1 + PC2 + PC3 + PC4 + PC5 + PC6 + PC7 + PC8 + PC9 + PC10, data = labs)
+parameters::model_parameters(lin, vcov = sandwich::vcovHC(lin, type = "HC3"), ci = 0.95, digits = 3)
 ```
 
 Ventricular rate from ECG data
 
 ```{r}
 labs <- df_ecg %>%
-  dplyr::left_join(df_pheno, by="FINNGENID") %>%
-  dplyr::select(-c(PC1:PC10)) 
+  dplyr::left_join(df_pheno, by="FINNGENID")
 
 #log-transform
 labs$log_val <- log(labs$VentricularRate)
@@ -159,9 +184,8 @@ hist(labs$log_val)
 ```
 
 ```{r}
-lin <- lm(log_val ~allele + SEX + EVENT_AGE, data = labs)
-summary(lin)
-confint(lin)
+lin <- lm(log_val ~allele + SEX + EVENT_AGE + PC1 + PC2 + PC3 + PC4 + PC5 + PC6 + PC7 + PC8 + PC9 + PC10, data = labs)
+parameters::model_parameters(lin, vcov = sandwich::vcovHC(lin, type = "HC3"), ci = 0.95, digits = 3)
 ```
 
 ```{r}
@@ -170,16 +194,14 @@ labs <- df_hemac %>%
   dplyr::group_by(FINNGENID) %>%
   dplyr::arrange(EVENT_AGE, .by_group = TRUE) %>%
   dplyr::left_join(df_pheno, by="FINNGENID") %>%
-  dplyr::select(-c(PC1:PC10, COUNT)) %>%
   dplyr::filter(MEASUREMENT_VALUE_HARMONIZED < 100) %>%
   dplyr::mutate(MEASUREMENT_VALUE_HARMONIZED = ifelse( MEASUREMENT_VALUE_HARMONIZED < 1, MEASUREMENT_VALUE_HARMONIZED * 100, MEASUREMENT_VALUE_HARMONIZED))
 
 ```
 
 ```{r}
-lin <- lm(MEASUREMENT_VALUE_HARMONIZED ~allele2 + SEX + EVENT_AGE, data = labs)
-summary(lin)
-confint(lin)
+lin <- lm(MEASUREMENT_VALUE_HARMONIZED ~allele2 + SEX + EVENT_AGE + PC1 + PC2 + PC3 + PC4 + PC5 + PC6 + PC7 + PC8 + PC9 + PC10, data = labs)
+parameters::model_parameters(lin, vcov = sandwich::vcovHC(lin, type = "HC3"), ci = 0.95, digits = 3)
 ```
 
 ```{r}
@@ -187,7 +209,6 @@ labs <- df_plate %>%
   dplyr::group_by(FINNGENID) %>%
   dplyr::arrange(EVENT_AGE, .by_group = TRUE) %>%
   dplyr::left_join(df_pheno, by="FINNGENID") %>%
-  dplyr::select(-c(PC1:PC10, COUNT)) %>%
   dplyr::filter(MEASUREMENT_VALUE_HARMONIZED < 2000)
 
 #log-transform
@@ -195,17 +216,15 @@ labs$log_val <- log(labs$MEASUREMENT_VALUE_HARMONIZED)
 ```
 
 ```{r}
-lin <- lm(log_val ~allele2 + SEX + EVENT_AGE, data = labs)
-summary(lin)
-confint(lin)
+lin <- lm(log_val ~allele2 + SEX + EVENT_AGE + PC1 + PC2 + PC3 + PC4 + PC5 + PC6 + PC7 + PC8 + PC9 + PC10, data = labs)
+parameters::model_parameters(lin, vcov = sandwich::vcovHC(lin, type = "HC3"), ci = 0.95, digits = 3)
 ```
 
 ```{r}
 labs <- df_normetanephrine %>%
   dplyr::group_by(FINNGENID) %>%
   dplyr::arrange(EVENT_AGE, .by_group = TRUE) %>%
-  dplyr::left_join(df_pheno, by="FINNGENID") %>%
-  dplyr::select(-c(PC1:PC10))
+  dplyr::left_join(df_pheno, by="FINNGENID")
 
 hist(labs$MEASUREMENT_VALUE_HARMONIZED)
 hist(labs$MEASUREMENT_VALUE_HARMONIZED[labs$MEASUREMENT_VALUE_HARMONIZED <5])
@@ -216,51 +235,8 @@ labs$log_val <- log(labs$MEASUREMENT_VALUE_HARMONIZED)
 ```
 
 ```{r}
-lin <- lm(log_val ~allele2 + SEX + EVENT_AGE, data = labs)
-summary(lin)
-confint(lin)
-```
-
-```{r}
-labs <- df_metanephrine %>%
-  dplyr::group_by(FINNGENID) %>%
-  dplyr::arrange(EVENT_AGE, .by_group = TRUE) %>%
-  dplyr::left_join(df_pheno, by="FINNGENID") %>%
-  dplyr::select(-c(PC1:PC10)) 
-  dplyr::filter(MEASUREMENT_VALUE_HARMONIZED < 2)
-
-hist(labs$MEASUREMENT_VALUE_HARMONIZED)
-hist(labs$MEASUREMENT_VALUE_HARMONIZED[labs$MEASUREMENT_VALUE_HARMONIZED <2])
-plot(log_val ~ allele, data=labs)
-
-#log-transform
-labs$log_val <- log(labs$MEASUREMENT_VALUE_HARMONIZED)
-```
-
-TG/HDL ratio as insulin resistance surrogate marker
-
-```{r}
-labs <- df_ratio %>%
-  dplyr::group_by(FINNGENID) %>%
-  dplyr::arrange(EVENT_AGE, .by_group = TRUE) %>%
-  dplyr::left_join(df_pheno, by="FINNGENID") %>%
-  dplyr::select(-c(PC1:PC10))
-
-hist(labs$TG_HDL_ratio)
-hist(labs$TG_HDL_ratio[labs$TG_HDL_ratio > 50])
-plot(TG_HDL_ratio ~ allele, data=labs)
-
-labs$log_val <- log(labs$TG_HDL_ratio)
-plot(log_val ~ allele, data=labs)
-```
-
-```{r}
-lin <- lm(log_val ~allele2 + SEX + EVENT_AGE, data = labs)
-summary(lin)
-confint(lin)
-
-lin <- lm(log_val ~allele + SEX + EVENT_AGE, data = labs)
-
+lin <- lm(log_val ~allele2 + SEX + EVENT_AGE + PC1 + PC2 + PC3 + PC4 + PC5 + PC6 + PC7 + PC8 + PC9 + PC10, data = labs)
+parameters::model_parameters(lin, vcov = sandwich::vcovHC(lin, type = "HC3"), ci = 0.95, digits = 3)
 ```
 
 HbA1c
@@ -270,7 +246,6 @@ labs <- df_hb %>%
   dplyr::group_by(FINNGENID) %>%
   dplyr::arrange(EVENT_AGE, .by_group = TRUE) %>%
   dplyr::left_join(df_pheno, by="FINNGENID") %>%
-  dplyr::select(-c(PC1:PC10)) %>%
   dplyr::filter(MEASUREMENT_VALUE_HARMONIZED < 600)
 
 hist(labs$MEASUREMENT_VALUE_HARMONIZED)
@@ -282,11 +257,9 @@ plot(log_val ~ allele, data=labs)
 ```
 
 ```{r}
-lin <- lm(log_val ~allele2 + SEX + EVENT_AGE, data = labs)
-summary(lin)
-confint(lin)
+lin <- lm(log_val ~allele2 + SEX + EVENT_AGE + PC1 + PC2 + PC3 + PC4 + PC5 + PC6 + PC7 + PC8 + PC9 + PC10, data = labs)
+parameters::model_parameters(lin, vcov = sandwich::vcovHC(lin, type = "HC3"), ci = 0.95, digits = 3)
 
-lin <- lm(log_val ~allele + SEX + EVENT_AGE, data = labs)
-summary(lin)
-confint(lin)
+lin <- lm(log_val ~allele + SEX + EVENT_AGE + PC1 + PC2 + PC3 + PC4 + PC5 + PC6 + PC7 + PC8 + PC9 + PC10, data = labs)
+parameters::model_parameters(lin, vcov = sandwich::vcovHC(lin, type = "HC3"), ci = 0.95, digits = 3)
 ```
